@@ -68,12 +68,24 @@ MARKERS=(
   "shortcut-defaults: linux seeds the Windows PTT map|F|WISPR_LINUX_MAIN_SHORTCUT_DEFAULTS"
   "xdg-data-dir: linux app data and logs under XDG_CONFIG_HOME|F|WISPR_LINUX_XDG_DATA_DIR"
   "autostart: linux login items backed by an XDG autostart entry|F|WISPR_LINUX_AUTOSTART"
-  "status-compact: linux status window shrinks only for the pill|F|WISPR_LINUX_STATUS_COMPACT_V2"
-  "status-visibility: status renderer reports content visibility on Linux|F|WISPR_LINUX_STATUS_VISIBILITY"
-  "cursor-kwin: cursor point fallback on KDE Wayland|F|WISPR_LINUX_CURSOR_KWIN"
-  "dock-kwin: status pill lifts above visible KDE bottom docks|F|WISPR_LINUX_DOCK_KWIN"
   "status-picker-anchor: pickers offset by the status window on Wayland|F|WISPR_LINUX_PICKER_ANCHOR"
 )
+
+# WISPR_SKIP_STATUS_COMPACT=1 builds leave out the status-compact patch pair.
+if [[ ! ${WISPR_SKIP_STATUS_COMPACT:-}${WISPR_STOCK_PILL:-} =~ 1 ]]; then
+  MARKERS+=(
+    "status-compact: linux status window shrinks only for the pill|F|WISPR_LINUX_STATUS_COMPACT_V2"
+    "status-visibility: status renderer reports content visibility on Linux|F|WISPR_LINUX_STATUS_VISIBILITY"
+  )
+fi
+
+# WISPR_STOCK_PILL=1 builds leave out all of this fork's pill patches.
+if [[ ${WISPR_STOCK_PILL:-} != 1 ]]; then
+  MARKERS+=(
+    "cursor-kwin: cursor point fallback on KDE Wayland|F|WISPR_LINUX_CURSOR_KWIN"
+    "dock-kwin: status pill lifts above visible KDE bottom docks|F|WISPR_LINUX_DOCK_KWIN"
+  )
+fi
 
 missing=0
 for entry in "${MARKERS[@]}"; do

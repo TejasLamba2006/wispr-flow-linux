@@ -371,25 +371,35 @@ step3_patch_bundle() {
       || die "Autostart patch failed -- see linux-autostart.sh output above."
     # Electron's cursor point can freeze over KDE Wayland windows, even with
     # XWayland. Use KWin's pointer output as the fallback in both backends.
-    auto "Running linux-cursor-kwin.sh on $target_bundle"
-    bash "$SCRIPT_DIR/patches/linux-cursor-kwin.sh" "$target_bundle" \
-      || die "linux-cursor-kwin.sh failed -- see its output above."
+    if [[ ${WISPR_STOCK_PILL:-} != 1 ]]; then
+      auto "Running linux-cursor-kwin.sh on $target_bundle"
+      bash "$SCRIPT_DIR/patches/linux-cursor-kwin.sh" "$target_bundle" \
+        || die "linux-cursor-kwin.sh failed -- see its output above."
+    fi
     # Feed the active output's visible bottom dock into the pill layout.
-    auto "Running linux-dock-kwin.sh on $target_bundle"
-    bash "$SCRIPT_DIR/patches/linux-dock-kwin.sh" "$target_bundle" \
-      || die "linux-dock-kwin.sh failed -- see its output above."
+    if [[ ${WISPR_STOCK_PILL:-} != 1 ]]; then
+      auto "Running linux-dock-kwin.sh on $target_bundle"
+      bash "$SCRIPT_DIR/patches/linux-dock-kwin.sh" "$target_bundle" \
+        || die "linux-dock-kwin.sh failed -- see its output above."
+    fi
     # Keep the Linux status box compact only when the renderer reports that
     # the pill is alone. Expanded content keeps the upstream bounds.
-    auto "Running linux-status-compact.sh on $target_bundle"
-    bash "$SCRIPT_DIR/patches/linux-status-compact.sh" "$target_bundle" \
-      || die "linux-status-compact.sh failed -- see its output above."
+    if [[ ${WISPR_SKIP_STATUS_COMPACT:-}${WISPR_STOCK_PILL:-} =~ 1 ]]; then
+      warn "WISPR_SKIP_STATUS_COMPACT=1 -- skipping linux-status-compact.sh"
+    else
+      auto "Running linux-status-compact.sh on $target_bundle"
+      bash "$SCRIPT_DIR/patches/linux-status-compact.sh" "$target_bundle" \
+        || die "linux-status-compact.sh failed -- see its output above."
+    fi
 
     # Renderer + preload patches live alongside the main bundle under .webpack/.
     local webpack_root="${target_bundle%/main/index.js}"
     local status_renderer="$webpack_root/renderer/status/index.js"
-    auto "Running linux-status-compact.sh on $status_renderer"
-    bash "$SCRIPT_DIR/patches/linux-status-compact.sh" "$status_renderer" renderer \
-      || die "linux-status-compact.sh renderer patch failed -- see output above."
+    if [[ ! ${WISPR_SKIP_STATUS_COMPACT:-}${WISPR_STOCK_PILL:-} =~ 1 ]]; then
+      auto "Running linux-status-compact.sh on $status_renderer"
+      bash "$SCRIPT_DIR/patches/linux-status-compact.sh" "$status_renderer" renderer \
+        || die "linux-status-compact.sh renderer patch failed -- see output above."
+    fi
     # Remap the <html> platform class linux->win32 so Linux adopts the tested
     # .win32 stylesheet (fixes the ~68px phantom window-control inset that shoved
     # the sidebar collapse toggle right and left the controls invisible).

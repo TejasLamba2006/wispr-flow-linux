@@ -78,7 +78,82 @@ snippet = r'''
     return rects;
   }
 
+  // Real pointer from KWin. XWayland stops reporting the pointer once the pill is
+  // click-through (empty input region), so Electron's point goes stale and the
+  // alpha hit-test poll can never see the cursor re-enter the pill.
+  let cursor;
+  function watchCursor() {
+    let last, pending = false;
+    const timer = new QTimer();
+    timer.singleShot = true;
+    timer.interval = 16;
+    timer.timeout.connect(() => {
+      pending = false;
+      const p = workspace.cursorPos;
+      const value = [p.x, p.y].map(n => Math.round(n).toString().replace("-", "n")).join("_");
+      if (value === last) return;
+      last = value;
+      callDBus("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+        "NameHasOwner", channel + ".Cur_" + value);
+    });
+    workspace.cursorPosChanged.connect(() => { if (!pending) { pending = true; timer.start(); } });
+    timer.start();
+  }
+
+  // ponytail: no stale-script sweep after a hard crash; the orphan only sends harmless
+  // NameHasOwner calls. Add the dock patch's PID sweep if that ever matters.
+  async function startPointer() {
+    const fs = require("node:fs/promises");
+    const {join} = require("node:path");
+    const {randomBytes} = require("node:crypto");
+    const runtime = process.env.XDG_RUNTIME_DIR;
+    const stat = runtime && await fs.lstat(runtime);
+    if (!stat?.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077)) return;
+    const token = randomBytes(6).toString("hex");
+    const name = `wispr-flow-cursor-${process.pid}-${token}`;
+    const channel = `org.wisprflow.Cursor.p${process.pid}.r${token}`;
+    const dir = join(runtime, name);
+    await fs.mkdir(dir, {mode: 0o700});
+    await fs.writeFile(join(dir, "cur.js"),
+      `const channel=${JSON.stringify(channel)};\n(${watchCursor})();\n`, {flag: "wx", mode: 0o600});
+    const match = "type='method_call',destination='org.freedesktop.DBus'," +
+      `interface='org.freedesktop.DBus',member='NameHasOwner',sender='org.kde.KWin',arg0namespace='${channel}'`;
+    const worker = require("node:child_process").spawn("/bin/sh", ["-c", `
+      scripting() { busctl --user --timeout=2s call org.kde.KWin /Scripting org.kde.kwin.Scripting "$@"; }
+      cleanup() {
+        [ -n "$monitor" ] && { kill "$monitor" 2>/dev/null; wait "$monitor" 2>/dev/null; }
+        [ "$loading" = yes ] && scripting unloadScript s "$1" >/dev/null
+        rm -f -- "$2/cur.js"; rmdir -- "$2"
+      }
+      trap 'cleanup "$1" "$2"' EXIT
+      busctl --user --json=short monitor "--match=$3" &
+      monitor=$!
+      exec >/dev/null
+      loading=yes
+      reply=$(scripting loadScript ss "$2/cur.js" "$1" </dev/null) || exit
+      id=\${reply#i }
+      case "$id" in ''|*[!0-9]*) exit 1;; esac
+      busctl --user --timeout=2s call org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script run </dev/null || exit
+      IFS= read -r quit
+    `, "wispr-flow-cursor", name, dir, match], {detached: true, stdio: ["pipe", "pipe", "ignore"]});
+    worker.on("error", () => { cursor = undefined; });
+    worker.stdin.on("error", () => {});
+    worker.stdin.unref(); worker.stdout.unref(); worker.unref();
+    const reader = require("node:readline").createInterface({input: worker.stdout});
+    reader.on("close", () => { cursor = undefined; });
+    reader.on("line", line => {
+      try {
+        const msg = JSON.parse(line);
+        const value = msg.payload?.data?.[0];
+        if (msg.member !== "NameHasOwner" || typeof value !== "string") return;
+        const m = /\.Cur_(n?\d{1,6})_(n?\d{1,6})$/.exec(value);
+        if (m) cursor = {x: +m[1].replace("n", "-"), y: +m[2].replace("n", "-")};
+      } catch {}
+    });
+  }
+
   app.whenReady().then(() => {
+    startPointer().catch(() => {});
     let rects, active, original, refresh = true;
 
     // One outstanding child at a time. No helper calls from the screen API.
@@ -90,6 +165,7 @@ snippet = r'''
         if (active && !original) {
           original = screen.getCursorScreenPoint.bind(screen);
           screen.getCursorScreenPoint = () => {
+            if (cursor) return {...cursor};
             const point = original();
             const rect = rects?.get(active);
             if (!rect) return point;
