@@ -90,6 +90,19 @@ SH
 	cmp -s "$FIX.orig" <(printf 'var a=1;\n')
 }
 
+@test "patch_begin: a failed backup returns nonzero without writing the bundle" {
+	cat > "$TEST_TMP/patch.sh" <<SH
+#!/usr/bin/env bash
+source "$LIB"
+cp() { return 1; }
+patch_begin WISPR_TEST_MARKER "\$1" || exit 1
+printf 'overwritten\n' > "\$1"
+SH
+	run bash "$TEST_TMP/patch.sh" "$FIX"
+	[[ $status -eq 1 && $output != *'Backup written:'* ]]
+	cmp -s "$FIX" <(printf 'var a=1;\n')
+}
+
 @test "patch_verify_marker: a body that leaves no marker restores and exits 1" {
 	script=$(_patch_script 'printf "var a=2;\n" > "$BUNDLE"')
 	run bash "$script" "$FIX"

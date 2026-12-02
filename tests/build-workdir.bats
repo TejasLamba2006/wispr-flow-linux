@@ -210,3 +210,61 @@ _junk_main_bundle() {
 	[[ "$status" -ne 0 ]]
 	[[ "$output" == *'ERROR:'*'No main bundle available to patch'* ]]
 }
+
+@test "step 4: stages core ONNX Runtime files for the target arch" {
+	_source_build_linux
+	NATIVE_MODULES_DIR="$TEST_TMP/sqlite"
+	resolve_native_modules() { return 0; }
+	local rel='node_modules/onnxruntime-node'
+	local module="$WORK_DIR/app.asar.contents/$rel"
+	local original="$RESOURCES_SRC/app.asar.unpacked/$rel"
+	local bin='bin/napi-v6'
+	mkdir -p "$module/$bin/win32/x64" "$original/$bin/win32/x64"
+	printf '{"version":"1.31.1"}\n' > "$module/package.json"
+	touch "$module/$bin/win32/x64/DirectML.dll"
+	touch "$original/$bin/win32/x64/DirectML.dll"
+
+	local arch fixture payload="$TEST_TMP/payload"
+	for arch in x64 arm64; do
+		fixture="$payload/package/$bin/linux/$arch"
+		mkdir -p "$fixture"
+		printf '%s' "$arch" > "$fixture/onnxruntime_binding.node"
+		printf 'runtime' > "$fixture/libonnxruntime.so.1"
+		touch "$fixture/libprovider_cuda.so"
+	done
+	tar -czf "$TEST_TMP/ort.tgz" -C "$payload" package
+	npm() {
+		local dest=${!#}
+		cp "$TEST_TMP/ort.tgz" "$dest/onnxruntime-node-1.31.1.tgz"
+	}
+
+	ARCH=arm64
+	run step4_native_modules
+	[[ $status -ne 0 ]]
+	[[ $output == *'ONNX Runtime npm archive SHA-256 mismatch'* ]]
+	[[ -f $module/$bin/win32/x64/DirectML.dll ]]
+	[[ ! -e $module/$bin/linux ]]
+
+	# Use the fixture's digest for the successful extraction path.
+	sha256sum() {
+		local digest file
+		read -r digest file || return 1
+		digest=$(command sha256sum "$TEST_TMP/ort.tgz") || return 1
+		printf '%s  %s\n' "${digest%% *}" "$file" \
+			| command sha256sum "$@"
+	}
+	step4_native_modules >/dev/null
+	local linux="$module/$bin/linux/arm64"
+	[[ $(< "$linux/onnxruntime_binding.node") == 'arm64' ]]
+	[[ $(< "$linux/libonnxruntime.so.1") == 'runtime' ]]
+	[[ ! -e $linux/libprovider_cuda.so ]]
+	[[ ! -e $module/$bin/linux/x64 ]]
+	[[ ! -e $module/$bin/win32 ]]
+	local staged="$STAGE/app.asar.unpacked/$rel/$bin"
+	[[ ! -e $staged/win32 ]]
+	cmp "$linux/onnxruntime_binding.node" \
+		"$staged/linux/arm64/onnxruntime_binding.node"
+	cmp "$linux/libonnxruntime.so.1" \
+		"$staged/linux/arm64/libonnxruntime.so.1"
+	[[ -f $original/$bin/win32/x64/DirectML.dll ]]
+}

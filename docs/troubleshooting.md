@@ -399,6 +399,29 @@ Wayland path (`/dev/uinput` and `wl-clipboard`), so nothing else in
 If the dead zone is still there under XWayland, that is a different bug:
 open an issue with `--doctor` output and say which compositor.
 
+## Status pill stays on the wrong monitor on KDE Wayland
+
+Electron can stop updating the cursor point over native Wayland windows even
+when Wispr Flow runs under XWayland. The Linux build uses KWin's active pointer
+output on KDE Wayland; check that your session exposes it:
+
+```bash
+busctl --user call org.kde.KWin /KWin org.kde.KWin activeOutputName
+kscreen-doctor -j
+```
+
+The first command should return a connector name such as `s "HDMI-A-5"`.
+`kscreen-doctor` is optional if KWin and Electron report matching display
+bounds. If `busctl` or the KWin method is unavailable, the app keeps Electron's
+cursor point. The fallback tracks the monitor, not the exact pointer position.
+
+## The meeting chip is clipped on the left
+
+Upgrade to a build with the conditional status-window size fix. The older
+build forced a 200x110 bottom-docked window even for a meeting. The fixed
+build uses the full upstream bounds for expanded content or an active
+meeting and shrinks only when the pill is alone.
+
 ## Selection reads come back empty
 
 `GetSelectedTextViaCopy` returns nothing in some apps.
@@ -453,8 +476,9 @@ See the helper section of [building.md](building.md#the-clean-room-helper-prebui
 
 ## "Secure credential storage is unavailable on this device."
 
-Connecting an app through Wispr Flow's extension connections fails with
-this error. Dictation is unaffected.
+On older Wispr Flow builds, connecting an app through extension connections
+can fail with this error. Upstream removed this specific check in 1.6.1689.
+Dictation is unaffected.
 
 ### Fix
 

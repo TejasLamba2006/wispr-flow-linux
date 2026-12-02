@@ -248,22 +248,42 @@ every database path went through the `~/Library` constant until
 
 Upstream reads `"linux"===process.platform` itself in a handful of places,
 and the `upstream` line in `scripts/patches/tripwires.tsv` counts them so a
-new one stops the nightly bump. In 1.6.1337 there are five, and none needs a
+change stops the nightly bump. In 1.6.1689 there are four, and none needs a
 patch:
 
 - a `ps` failure falls back to `/proc/<pid>/stat`
 - the home-dir resolver's Linux arm (`/root` or `/home/<user>`)
 - a longer action-completion timeout (60s instead of 30s)
 - MeetingDisplayMedia skips its loopback capture handler
-- the extension-connections credential store throws "Secure credential
-  storage is unavailable on this device." when Electron's safeStorage fell
-  back to `basic_text`, i.e. no Secret Service keyring is running
 
-The last one arrived between 1.6.1264 and 1.6.1297. It is upstream
-declining to encrypt connector tokens under a fixed key, so the port leaves
-it alone and documents the keyring fix in `docs/troubleshooting.md`.
-When the count moves again, run the audit below, add the new read here, and
-bump the count.
+The fifth read in 1.6.1337 belonged to the extension-connections credential
+store, which rejected Electron's `basic_text` fallback (no Secret Service
+keyring). Upstream removed that guard and its error in 1.6.1689. No Linux
+patch matched or relied on it. When the count moves again, re-audit before
+updating the list and count.
+
+## KDE Wayland cursor position and status-window bounds
+
+On Plasma/KWin 6.8.3, Electron 42.3.0's `screen.getCursorScreenPoint()`
+can freeze over native Wayland windows in **both** native Wayland and
+XWayland. KWin's `activeOutputName` D-Bus method still changes as the
+pointer crosses outputs, without a click. Electron display labels aren't
+connector names, so `linux-cursor-kwin.sh` maps the KWin output through
+KScreen geometry (physical size divided by scale). Without KScreen it
+matches KWin's reported geometry to Electron display bounds, only when
+the enabled display counts and bounds agree. Display order alone is
+unsafe: KScreen and Electron listed the same measured outputs in opposite
+orders. The patch preserves an in-output Electron point; a synthetic centre
+identifies the display, not the pointer's exact location.
+
+In 1.6.1689, the status main bundle's `Ze()` means the window can **shrink**
+and is macOS-only. Its `s2` call passes 120x72 for the bottom window.
+Linux takes `xe()`, which passes 512x614; the old compact patch replaced
+both paths' shared bottom return with 200x110 and clipped meeting chips.
+`linux-status-compact.sh` enables the existing `ContentVisibilityChanged`
+report on Linux and shrinks `xe()`'s dimensions only after an idle report
+from the current status window and while no meeting is active. Other
+layouts and upstream macOS compact behavior stay unchanged.
 
 ## How to re-run this audit on a new Wispr version
 

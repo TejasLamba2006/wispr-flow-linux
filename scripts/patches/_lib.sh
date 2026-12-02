@@ -19,10 +19,8 @@
 #   patch_restore
 #       Put the backup back.
 #
-# Callers run under `set -euo pipefail`; each function returns 0 or exits
-# with the status the patch scripts have always used (2 usage, 1 failure, 0
-# already patched). The messages are the ones tests/linux-patches.bats and
-# scripts/build-linux.sh key on, so change them there too.
+# Callers check nonzero returns explicitly or with errexit. Keep messages
+# in sync with tests/linux-patches.bats and scripts/build-linux.sh.
 #
 # Anchor and marker discipline: docs/learnings/patching-minified-js.md. The
 # upstream literals each patch depends on live in tripwires.tsv beside this
@@ -55,7 +53,7 @@ patch_begin() {
 	fi
 	BACKUP="$BUNDLE.orig"
 	if [[ ! -f "$BACKUP" ]]; then
-		cp -p "$BUNDLE" "$BACKUP"
+		cp -p "$BUNDLE" "$BACKUP" || return 1
 		echo "Backup written: $BACKUP"
 	fi
 }

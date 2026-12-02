@@ -15,7 +15,8 @@
 #   * linux-main-shortcut-defaults.sh   -> Linux seeds the Windows chord map in main
 #   * linux-xdg-data-dir.sh             -> app data and logs dirs under XDG_CONFIG_HOME
 #   * linux-autostart.sh                -> login items backed by an XDG autostart entry
-#   * linux-status-compact.sh           -> status-pill window shrunk to the pill on Linux
+#   * linux-status-compact.sh           -> compact status bounds only for the pill
+#   * linux-cursor-kwin.sh               -> pointer output fallback on KDE Wayland
 #   * linux-status-picker-anchor.sh     -> status pill pickers anchored at the
 #                                           pill on native Wayland (main adds the
 #                                           status window's bounds)
@@ -652,15 +653,16 @@ JS
 # linux-status-picker-anchor.sh
 # =============================================================================
 
-# The shipped 1.6.957 main bytes for the four forwarding handlers the status
-# renderer anchors with window.screenX/Y, the context-menu hide that sends
-# DidHide back, and the extension bubble listener; only the stubs on the first
-# line, the trimmed body of k() and the class wrapper are ours.
+# The shipped 1.6.957 handlers, with the fetch-link picker replaced by the
+# 1.6.1689 live meeting hover. Stubs stand in for Electron and meeting state.
 write_picker_fixture() {
 	cat > "$FIX" <<'JS'
 var g={Z4:(c,f,h)=>{H[c]=h},Bn:(w,c,p)=>{S.push({w,c,p})}},Wr=g,v={f:()=>!1,e:()=>{}},b={QW:()=>!1,Wi:async()=>!1},Xi={sd:()=>{},L2:()=>{}},C=()=>{},rr=o;
+const z={getState:()=>({meetingRecorder:{currentMeeting:{phase:"recording",meetingId:"m"}}})},N=()=>!0,Y=()=>{},R=r=>r?.width===12&&r?.height===6,Z=(w,r)=>S.push({w,c:"keep-open",p:{screenX:r.x,screenY:r.y}});
+const $live=e=>{const{phase:t,meetingId:n}=z.getState().meetingRecorder.currentMeeting,r=A.RA.contextMenuWindow,i=A.RA.isContextMenuOpen&&!!r;if(!N()||i||!R(e.hoverKeepOpenRect))return!1;o().info("Showing live meeting hover"),Y(!1,"non-diff");const $w=A.RA.contextMenuWindow;return Z($w,e.hoverKeepOpenRect),(0,g.Bn)($w,d.qM.ShowLiveMeetingHover,e),!0};
+(0,g.Z4)(d.qM.ShowLiveMeetingHover,!0,$live);
 const k=()=>{o().info("Context menu window is destroyed, skipping hide context menu"),(0,g.Bn)(A.RA.statusWindow,d.qM.DidHide,{cursorScreenPoint:i.screen.getCursorScreenPoint()}),o().info("Finished hiding context menu window")};
-(0,g.Z4)(d.qM.ShowAutoPolishPicker,!1,e=>{o().info("Showing auto polish picker"),C(),(0,g.Bn)(A.RA.contextMenuWindow,d.qM.ShowAutoPolishPicker,e)}),(0,g.Z4)(d.qM.HideAutoPolishPicker,!1,()=>{k(),(0,g.Bn)(A.RA.statusWindow,d.qM.HideAutoPolishPicker)}),(0,g.Z4)(d.qM.ShowFetchLinkPicker,!1,e=>{C(),A.RA.contextMenuWindow&&!A.RA.contextMenuWindow.isDestroyed()&&(A.RA.contextMenuWindow.setFocusable(!0),A.RA.contextMenuWindow.focus()),(0,g.Bn)(A.RA.contextMenuWindow,d.qM.ShowFetchLinkPicker,e)}),(0,g.Z4)(d.qM.HideFetchLinkPicker,!1,()=>{k(),(0,g.Bn)(A.RA.statusWindow,d.qM.HideFetchLinkPicker)}),(0,g.Z4)(d.qM.ShowShortcutJoinDrawer,!0,e=>(0,v.f)()?((0,v.e)(e.source),!1):(o().info("Showing shortcut join drawer"),queueMicrotask(()=>{(async e=>{const t=(0,b.QW)();C(!1);const n=t?e.calendarConnected??await(0,b.Wi)(0):"unavailable",r="boolean"==typeof n?n:null;(0,g.Bn)(A.RA.contextMenuWindow,d.qM.ShowShortcutJoinDrawer,{...e,calendarConnected:r,calendarAvailable:t})})(e).catch(e=>{o().error("Failed to show shortcut join drawer",{customAttributes:{error:String(e)}}),(0,g.Bn)(A.RA.statusWindow,d.qM.DidHide,{cursorScreenPoint:i.screen.getCursorScreenPoint()})})}),!0)),(0,g.Z4)(d.qM.HideShortcutJoinDrawer,!1,()=>{k(),(0,g.Bn)(A.RA.statusWindow,d.qM.HideShortcutJoinDrawer)});
+(0,g.Z4)(d.qM.ShowAutoPolishPicker,!1,e=>{o().info("Showing auto polish picker"),C(),(0,g.Bn)(A.RA.contextMenuWindow,d.qM.ShowAutoPolishPicker,e)}),(0,g.Z4)(d.qM.HideAutoPolishPicker,!1,()=>{k(),(0,g.Bn)(A.RA.statusWindow,d.qM.HideAutoPolishPicker)}),(0,g.Z4)(d.qM.ShowShortcutJoinDrawer,!0,e=>(0,v.f)()?((0,v.e)(e.source),!1):(o().info("Showing shortcut join drawer"),queueMicrotask(()=>{(async e=>{const t=(0,b.QW)();C(!1);const n=t?e.calendarConnected??await(0,b.Wi)(0):"unavailable",r="boolean"==typeof n?n:null;(0,g.Bn)(A.RA.contextMenuWindow,d.qM.ShowShortcutJoinDrawer,{...e,calendarConnected:r,calendarAvailable:t})})(e).catch(e=>{o().error("Failed to show shortcut join drawer",{customAttributes:{error:String(e)}}),(0,g.Bn)(A.RA.statusWindow,d.qM.DidHide,{cursorScreenPoint:i.screen.getCursorScreenPoint()})})}),!0)),(0,g.Z4)(d.qM.HideShortcutJoinDrawer,!1,()=>{k(),(0,g.Bn)(A.RA.statusWindow,d.qM.HideShortcutJoinDrawer)});
 new class{registerContextMenuListeners(){(0,Wr.Z4)(pr.qM.ShowExtensionContextMenu,!1,e=>{rr().info("Showing extension context menu",{customAttributes:{bubbleId:e.bubbleId,extensionName:e.extensionName}}),(0,Xi.sd)(),(0,Wr.Bn)(Gr.RA.contextMenuWindow,pr.qM.ShowExtensionContextMenu,e)}),(0,Wr.Z4)(pr.qM.HideExtensionContextMenu,!1,()=>{(0,Xi.L2)(),(0,Wr.Bn)(Gr.RA.statusWindow,pr.qM.HideExtensionContextMenu)})}}().registerContextMenuListeners();
 JS
 }
@@ -689,7 +691,7 @@ new Function("require", "H", "S", "d", "pr", "A", "Gr", "i", "o",
 	fs.readFileSync(process.argv[1], "utf8"))(fake, H, S, d, pr, A, Gr, i, o);
 const pt = {screenX: 30, screenY: 12};
 H.ShowAutoPolishPicker(pt);
-H.ShowFetchLinkPicker({...pt, highlightUrl: "u"});
+H.ShowLiveMeetingHover({...pt, hoverKeepOpenRect: {x: 24, y: 8, width: 12, height: 6}});
 H.ShowExtensionContextMenu({...pt, bubbleId: "b", extensionName: "x"});
 H.ShowShortcutJoinDrawer({...pt, source: "s"});
 H.HideAutoPolishPicker();
@@ -703,13 +705,13 @@ setTimeout(() => {
 ' "$FIX"
 }
 
-@test "picker-anchor: wraps the four forwards and both DidHide points, once each" {
+@test "picker-anchor: wraps three forwards, the live hover payload and both DidHide points" {
 	write_picker_fixture
 	run bash "$PATCH_DIR/linux-status-picker-anchor.sh" "$FIX"
 	[[ "$status" -eq 0 ]]
 	[[ "$(grep -o 'WISPR_LINUX_PICKER_ANCHOR' "$FIX" | wc -l)" -eq 6 ]]
 	grep -qF '(0,g.Bn)(A.RA.contextMenuWindow,d.qM.ShowAutoPolishPicker,/*WISPR_LINUX_PICKER_ANCHOR*/(((p,b)=>b&&p?{...p,screenX:(p.screenX??0)+b.x,screenY:(p.screenY??0)+b.y}:p)(e,"linux"===process.platform&&!!process.env.WAYLAND_DISPLAY&&"x11"!==require("electron").app.commandLine.getSwitchValue("ozone-platform")&&!A.RA.statusWindow?.isDestroyed?.()&&A.RA.statusWindow?.getBounds())))})' "$FIX"
-	grep -qF 'd.qM.ShowFetchLinkPicker,/*WISPR_LINUX_PICKER_ANCHOR*/' "$FIX"
+	grep -qF 'e=/*WISPR_LINUX_PICKER_ANCHOR*/' "$FIX"
 	grep -qF '(0,Wr.Bn)(Gr.RA.contextMenuWindow,pr.qM.ShowExtensionContextMenu,/*WISPR_LINUX_PICKER_ANCHOR*/' "$FIX"
 	grep -qF '&&!Gr.RA.statusWindow?.isDestroyed?.()&&Gr.RA.statusWindow?.getBounds())))})' "$FIX"
 	grep -qF 'd.qM.ShowShortcutJoinDrawer,{.../*WISPR_LINUX_PICKER_ANCHOR*/' "$FIX"
@@ -728,7 +730,8 @@ setTimeout(() => {
 	run run_picker_fixture '' 'wayland-0'
 	[[ "$status" -eq 0 ]]
 	[[ "$output" == *'menu ShowAutoPolishPicker 1230,1012'* ]]
-	[[ "$output" == *'menu ShowFetchLinkPicker 1230,1012'* ]]
+	[[ "$output" == *'menu ShowLiveMeetingHover 1230,1012'* ]]
+	[[ "$output" == *'menu keep-open 1224,1008'* ]]
 	[[ "$output" == *'menu ShowExtensionContextMenu 1230,1012'* ]]
 	[[ "$output" == *'menu ShowShortcutJoinDrawer 1230,1012'* ]]
 	# the cursor goes back in the status window's own frame
@@ -752,7 +755,8 @@ setTimeout(() => {
 	# a plain X11 session has no WAYLAND_DISPLAY
 	run run_picker_fixture '' ''
 	[[ "$status" -eq 0 ]]
-	[[ "$output" == *'menu ShowFetchLinkPicker 30,12'* ]]
+	[[ "$output" == *'menu ShowLiveMeetingHover 30,12'* ]]
+	[[ "$output" == *'menu keep-open 24,8'* ]]
 	[[ "$output" == *'status DidHide 1250,1030'* ]]
 }
 
@@ -827,6 +831,11 @@ pad_drawer_body() {
 	run bash "$PATCH_DIR/linux-status-picker-anchor.sh" "$FIX"
 	[[ "$status" -ne 0 ]]
 	[[ "$output" == *"'A auto-polish picker' site(s), found 0"* ]]
+	write_picker_fixture
+	sed -i 's/d.qM.ShowLiveMeetingHover,e)/d.qM.ShowLiveMeetingHover,{})/' "$FIX"
+	run bash "$PATCH_DIR/linux-status-picker-anchor.sh" "$FIX"
+	[[ "$status" -ne 0 ]]
+	[[ "$output" == *"'B live meeting hover' site(s), found 0"* ]]
 }
 
 # =============================================================================
@@ -1338,75 +1347,242 @@ _as_node() {
 # linux-status-compact.sh
 # =============================================================================
 
-# The status-bounds function as 1.6.1209 and 1.6.1264 ship it: the width and
-# height are default parameters, the bottom branch centres the box. The top
-# branch is a different shape and must be left alone.
-status_bounds_1209() {
+# The ordinary caller and the full/compact visibility latch as shipped in
+# 1.6.1689, with stubbed dependencies and $-bearing identifiers.
+status_compact_main() {
 	cat <<'JS'
-const p=(e,t,n,r,s,o=320,a=i,l=440)=>{const{x:u,y:p,width:h,height:m}=e.workArea;if("top"===t)return{x:u+(h-l)/2,y:p+a,width:l,height:o};return{x:u+(h-l)/2,y:p+m-o,width:l,height:o}};const s=614,o=512;p(d,"bottom",0,0,0,s,8,o);
+let phase="idle", $idle=null, generation=4, requests=0;
+const w={R0:{Idle:"idle"}}, H={jL:{getState:()=>({meetingRecorder:{currentMeeting:{phase}}})}};
+const Q={RA:{dockInfo:{},statusWindow:{webContents:{}}}}, v={tD:false,H8:false};
+const resolveEdge=({meetingHoldsBar})=>"bottom";
+const p={R1:614,yM:512,Du:{width:490,height:1144},s2:(e,t,n,r,s,o=320,a={},l=440)=>{const{x:d,y:p,width:h,height:m}=e.workArea;if("left"===n)return{x:d,y:p,width:a.width,height:m};return{x:d+(h-l)/2,y:p+m-o,width:l,height:o}}};
+const re=()=>Q.RA.statusWindow, Ze=()=>v.tD&&$idle===re();
+const De=()=>resolveEdge({configuredEdge:"bottom",meetingHoldsBar:H.jL.getState().meetingRecorder.currentMeeting.phase!==w.R0.Idle}),$xe=e=>(0,p.s2)(e,Q.RA.dockInfo,De(),v.tD,v.H8,p.R1,p.Du,p.yM);
+const it=e=>Ze()?(0,p.s2)(e,Q.RA.dockInfo,De(),v.tD,v.H8,72,{},120):$xe(e);
+const display={workArea:{x:0,y:0,width:1920,height:1040}};
+let latest, handler;
+const ct=()=>{latest=it(display)}, S={EB:{ContentVisibilityChanged:"visibility",RequestContentVisibilityReport:"request"}}, L={Qt:(name,async,fn)=>{handler=fn},Bn:()=>{requests++}};
+(0,L.Qt)(S.EB.ContentVisibilityChanged,!1,(e,t)=>{const n=re();if(!v.tD||!n||e!==n.webContents||!(e=>"object"==typeof e&&null!==e&&"boolean"==typeof e.needsFullWindow&&"number"==typeof e.generation)(t))return;const{needsFullWindow:r,generation:i}=t;if(!r&&i!==generation)return void(0,L.Bn)(n,S.EB.RequestContentVisibilityReport,{generation});const s=Ze();$idle=r?null:n,s!==Ze()&&ct()});
+module.exports={box:()=>it(display), latest:()=>latest, phase:value=>{phase=value}, mac:()=>{v.tD=true}, requests:()=>requests, report:(full,gen=4,sender=re().webContents)=>handler(sender,{needsFullWindow:full,generation:gen})};
 JS
 }
 
-@test "status-compact: rewrites the bottom branch of the 1.6.1209 bounds, leaves the top branch" {
-	status_bounds_1209 > "$FIX"
-	run bash "$PATCH_DIR/linux-status-compact.sh" "$FIX"
-	[[ "$status" -eq 0 ]]
-	grep -qF 'return(/*WISPR_LINUX_STATUS_COMPACT*/"linux"===process.platform)?{x:u+(h-200)/2,y:p+m-110,width:200,height:110}:{x:u+(h-l)/2,y:p+m-o,width:l,height:o}' "$FIX"
-	# the top branch (y:p+a) is untouched
-	grep -qF 'if("top"===t)return{x:u+(h-l)/2,y:p+a,width:l,height:o}' "$FIX"
-	[[ "$(grep -o 'WISPR_LINUX_STATUS_COMPACT' "$FIX" | wc -l)" -eq 1 ]]
-	node_check "$FIX"
-}
-
-@test "status-compact: the patched branch returns 200x110 on linux, the shipped box elsewhere" {
-	if ! command -v node >/dev/null; then
-		skip 'node not installed'
-	fi
-	status_bounds_1209 | sed 's/;const s=614.*$/;module.exports=p;/' > "$FIX"
+@test "status-compact: only an idle report shrinks Linux bounds, never during a meeting" {
+	command -v node >/dev/null || skip 'node not installed'
+	status_compact_main > "$FIX"
 	bash "$PATCH_DIR/linux-status-compact.sh" "$FIX"
-	run node -e '
-		const p = require(process.argv[1]);
-		const d = {workArea: {x: 0, y: 0, width: 1920, height: 1040}};
-		const linux = p(d, "bottom", 0, 0, 0, 614, 8, 512);
-		Object.defineProperty(process, "platform", {value: "win32"});
-		const win = p(d, "bottom", 0, 0, 0, 614, 8, 512);
-		console.log(JSON.stringify([linux, win]));
-	' "$FIX"
-	[[ "$status" -eq 0 ]]
-	[[ "$output" == '[{"x":860,"y":930,"width":200,"height":110},{"x":704,"y":426,"width":512,"height":614}]' ]]
-}
-
-@test "status-compact: matches the literal-width shape of 1.6.957 and earlier" {
-	cat > "$FIX" <<'JS'
-function b(e,t){const{x:o,y:c,width:l,height:d}=e.workArea,s=320;return{x:o+(l-440)/2,y:c+d-s,width:440,height:s}}
+	node - "$FIX" <<'JS'
+const assert = require("node:assert/strict");
+const status = require(process.argv[2]);
+const full = {x:704,y:426,width:512,height:614};
+const compact = {x:860,y:930,width:200,height:110};
+assert.deepEqual(status.box(), full);
+status.report(false, 4, {});
+assert.equal(status.latest(), undefined);
+status.report(false, 3);
+assert.equal(status.requests(), 1);
+assert.deepEqual(status.box(), full);
+status.report(false);
+assert.deepEqual(status.latest(), compact);
+status.phase("recording");
+assert.deepEqual(status.box(), full);
+status.phase("idle");
+assert.deepEqual(status.box(), compact);
+status.report(true);
+assert.deepEqual(status.latest(), full);
+Object.defineProperty(process, "platform", {value:"win32"});
+status.report(false);
+assert.deepEqual(status.box(), full);
+Object.defineProperty(process, "platform", {value:"darwin"});
+status.mac();
+status.report(false);
+assert.deepEqual(status.box(), {x:900,y:968,width:120,height:72});
+status.report(true);
+assert.deepEqual(status.box(), full);
 JS
-	run bash "$PATCH_DIR/linux-status-compact.sh" "$FIX"
-	[[ "$status" -eq 0 ]]
-	grep -qF 'return(/*WISPR_LINUX_STATUS_COMPACT*/"linux"===process.platform)?{x:o+(l-200)/2,y:c+d-110,width:200,height:110}:{x:o+(l-440)/2,y:c+d-s,width:440,height:s}' "$FIX"
-	node_check "$FIX"
-}
-
-@test "status-compact: idempotent on second run" {
-	status_bounds_1209 > "$FIX"
-	bash "$PATCH_DIR/linux-status-compact.sh" "$FIX"
 	assert_idempotent "$PATCH_DIR/linux-status-compact.sh" "$FIX"
 }
 
-@test "status-compact: a box whose width differs from its centring value is not the anchor (near miss)" {
-	cat > "$FIX" <<'JS'
-const p=(e,o=320,l=440,w=600)=>{const{x:u,y:p,width:h,height:m}=e.workArea;return{x:u+(h-l)/2,y:p+m-o,width:w,height:o}};
-JS
+@test "status-compact: rejects a bottom box whose width differs from the centring value" {
+	status_compact_main | sed 's/width:l,height:o/width:a.width,height:o/' > "$FIX"
 	cp "$FIX" "$FIX.before"
 	run bash "$PATCH_DIR/linux-status-compact.sh" "$FIX"
-	[[ "$status" -ne 0 ]]
-	[[ "$output" == *'expected 1 status-bounds anchor, found 0'* ]]
+	[[ $status -ne 0 ]]
+	[[ $output == *'expected 1 bottom status-bounds anchor, found 0'* ]]
 	cmp -s "$FIX" "$FIX.before"
 }
 
-@test "status-compact: bails when the anchor is not unique" {
-	{ status_bounds_1209; status_bounds_1209; } > "$FIX"
+@test "status-compact: rejects duplicate bounds anchors" {
+	{ status_compact_main; status_compact_main; } > "$FIX"
 	run bash "$PATCH_DIR/linux-status-compact.sh" "$FIX"
-	[[ "$status" -ne 0 ]]
-	[[ "$output" == *'expected 1 status-bounds anchor, found 2'* ]]
-	! grep -q 'WISPR_LINUX_STATUS_COMPACT' "$FIX"
+	[[ $status -ne 0 ]]
+	[[ $output == *'expected 1 bottom status-bounds anchor, found 2'* ]]
+}
+
+@test "status-compact: renderer reports and observes on Linux even with feature flag off" {
+	command -v node >/dev/null || skip 'node not installed'
+	cat > "$FIX" <<'JS'
+module.exports=(os,hydrated,flag,mac)=>{global.window={electron:{platform:{os}}};let hits=[];const Po={tD:mac},full=true,root={};((e,t,o,n)=>{const report=()=>{if(e)hits.push("Failed to report status window content visibility")};const send=()=>{if(!Po.tD||!t)return;hits.push(e)};const observe=()=>{const e=o;if(!Po.tD||!t||!e)return;hits.push("observing")};send();observe()})(full,hydrated&&flag,root,()=>({barNeedsFullWindow:true}));return hits};
+JS
+	bash "$PATCH_DIR/linux-status-compact.sh" "$FIX" renderer
+	node - "$FIX" <<'JS'
+const assert = require("node:assert/strict");
+const run = require(process.argv[2]);
+assert.deepEqual(run("linux",true,false,false),[true,"observing"]);
+assert.deepEqual(run("linux",false,true,false),[]);
+assert.deepEqual(run("darwin",true,true,true),[true,"observing"]);
+assert.deepEqual(run("darwin",true,false,true),[]);
+assert.deepEqual(run("win32",true,true,false),[]);
+JS
+	cp "$FIX" "$FIX.before"
+	run bash "$PATCH_DIR/linux-status-compact.sh" "$FIX" renderer
+	[[ $status -eq 0 && $output == *'Already patched'* ]]
+	cmp -s "$FIX" "$FIX.before"
+}
+
+# =============================================================================
+# linux-cursor-kwin.sh
+# =============================================================================
+
+kwin_cursor_bundle() {
+	cat <<'JS'
+!function(){try{var $e={};false&&($e._sentryDebugIdIdentifier="sentry-dbid-decoy")}catch($err){}}();
+!function(){try{var $e={};true&&($e._sentryDebugIdIdentifier='sentry-dbid-1a2b')}catch($err){}}(),(()=>{throw new Error("Extract probe before running")})();
+JS
+}
+
+@test "cursor-kwin: inserts once after Sentry and leaves the webpack body intact" {
+	kwin_cursor_bundle > "$FIX"
+	bash "$PATCH_DIR/linux-cursor-kwin.sh" "$FIX"
+	[[ $(grep -cF '/*WISPR_LINUX_CURSOR_KWIN*/' "$FIX") -eq 1 ]]
+	grep -qF "'sentry-dbid-1a2b')}catch(\$err){}}();" "$FIX"
+	grep -qF '(()=>{throw new Error("Extract probe before running")})();' "$FIX"
+	assert_idempotent "$PATCH_DIR/linux-cursor-kwin.sh" "$FIX"
+}
+
+@test "cursor-kwin: rejects a near-miss or duplicate preamble without writing" {
+	kwin_cursor_bundle | sed '$d' > "$FIX"
+	cp "$FIX" "$FIX.before"
+	run bash "$PATCH_DIR/linux-cursor-kwin.sh" "$FIX"
+	[[ $status -ne 0 && $output == *'expected 1 Sentry-to-webpack anchor, found 0'* ]]
+	cmp -s "$FIX" "$FIX.before"
+	{ kwin_cursor_bundle; kwin_cursor_bundle; } > "$FIX"
+	cp "$FIX" "$FIX.before"
+	run bash "$PATCH_DIR/linux-cursor-kwin.sh" "$FIX"
+	[[ $status -ne 0 && $output == *'expected 1 Sentry-to-webpack anchor, found 2'* ]]
+	cmp -s "$FIX" "$FIX.before"
+}
+
+@test "cursor-kwin: follows active outputs, preserves real points and falls back safely" {
+	local node
+	node=$(command -v node) || skip 'node not installed'
+	kwin_cursor_bundle > "$FIX"
+	bash "$PATCH_DIR/linux-cursor-kwin.sh" "$FIX"
+	sed -n '/^\/\*WISPR_LINUX_CURSOR_KWIN\*\//,/END_KWIN_CURSOR/p' "$FIX" \
+		> "$TEST_TMP/cursor.js"
+	mkdir -p "$TEST_TMP/bin" "$TEST_TMP/node_modules/electron"
+	cat > "$TEST_TMP/node_modules/electron/index.js" <<'JS'
+const {EventEmitter} = require("node:events");
+const screen = new EventEmitter();
+screen.point = {x:862,y:1079};
+screen.getCursorScreenPoint = function () { return screen.point; };
+screen.displays = [{bounds:{x:1920,y:0,width:1920,height:1080}},
+                   {bounds:{x:0,y:0,width:1920,height:1080}}];
+screen.getAllDisplays = () => screen.displays;
+exports.screen = screen;
+exports.app = {whenReady: () => Promise.resolve()};
+JS
+	cat > "$TEST_TMP/bin/busctl" <<'SH'
+#!/bin/sh
+case "$*" in
+	'--user call org.kde.KWin /KWin org.kde.KWin activeOutputName')
+		read -r output < "$TEST_TMP/active"
+		[ "$output" != fail ] || exit 1
+		printf 's "%s"\n' "$output"
+		;;
+	'--user --json=short call org.kde.KWin /KWin org.kde.KWin supportInformation')
+		printf '%s\n' '{"type":"s","data":["Number of Screens: 2\n\nScreen 0:\n---------\nName: eDP-1\nEnabled: 1\nGeometry: 1920,0,1920x1080\n\nScreen 1:\n---------\nName: HDMI-A-5\nEnabled: 1\nGeometry: 0,0,1920x1080\n"]}'
+		;;
+	*) exit 2 ;;
+esac
+SH
+	cat > "$TEST_TMP/bin/kscreen-doctor" <<'SH'
+#!/bin/sh
+[ "$*" = -j ] || exit 2
+printf '.\n' >> "$TEST_TMP/geometry-calls"
+read -r width < "$TEST_TMP/width"
+printf '{"outputs":[{"enabled":true,"name":"HDMI-A-5","pos":{"x":0,"y":0},"size":{"width":1920,"height":1080},"scale":1},{"enabled":true,"name":"eDP-1","pos":{"x":1920,"y":0},"size":{"width":%s,"height":1080},"scale":1}]}\n' "$width"
+SH
+	chmod +x "$TEST_TMP/bin/busctl" "$TEST_TMP/bin/kscreen-doctor"
+	cat > "$TEST_TMP/probe.js" <<'JS'
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const {setTimeout: delay} = require("node:timers/promises");
+const {screen} = require("electron");
+const raw = screen.getCursorScreenPoint;
+const warnings = [];
+console.warn = msg => warnings.push(msg);
+const save = (file, value) => fs.writeFileSync(`${__dirname}/${file}`, `${value}\n`);
+const point = (x,y) => ({x,y});
+async function until(check) {
+  for (let i=0; i<200; i++) {
+    if (check()) return;
+    await delay(15);
+  }
+  assert.fail(`Timed out; last point ${JSON.stringify(screen.getCursorScreenPoint())}`);
+}
+const active = output => save("active", output);
+const at = x => until(() => screen.getCursorScreenPoint().x === x);
+async function check(mode) {
+  active("eDP-1");
+  save("width", 1920);
+  require("./cursor.js");
+  if (mode === "off" || mode === "no-busctl") {
+    await delay(mode === "off" ? 20 : 600);
+    assert.equal(screen.getCursorScreenPoint, raw);
+    assert.equal(screen.getCursorScreenPoint(), screen.point);
+    assert.equal(warnings.length, mode === "off" ? 0 : 1);
+    return;
+  }
+  await at(2880);
+  assert.deepEqual(screen.getCursorScreenPoint(), point(2880,540));
+  screen.point = point(2100,100);
+  assert.equal(screen.getCursorScreenPoint(), screen.point);
+  active("HDMI-A-5");
+  await at(960);
+  assert.deepEqual(screen.getCursorScreenPoint(), point(960,540));
+  active("eDP-1");
+  await at(2100);
+  screen.point = point(862,1079);
+  if (mode === "fallback") {
+    screen.displays = screen.displays.slice(0,1);
+    screen.emit("display-removed");
+    await until(() => warnings.length === 1);
+    assert.equal(screen.getCursorScreenPoint(), screen.point);
+  } else {
+    assert.equal(fs.readFileSync(`${__dirname}/geometry-calls`,"utf8"), ".\n");
+    save("width", 1600);
+    screen.emit("display-metrics-changed");
+    await at(2720);
+    active("fail");
+    await at(862);
+    assert.equal(warnings.length, 1);
+  }
+}
+check(process.argv[2]).catch(error => { console.error(error); process.exitCode=1; });
+JS
+	run env PATH="$TEST_TMP/bin" XDG_CURRENT_DESKTOP='KDE:Plasma' \
+		WAYLAND_DISPLAY=wayland-1 "$node" "$TEST_TMP/probe.js" normal
+	[[ $status -eq 0 ]] || { printf '%s\n' "$output"; return 1; }
+	rm "$TEST_TMP/bin/kscreen-doctor"
+	run env PATH="$TEST_TMP/bin" XDG_CURRENT_DESKTOP=KDE WAYLAND_DISPLAY=wayland-1 \
+		"$node" "$TEST_TMP/probe.js" fallback
+	[[ $status -eq 0 ]] || { printf '%s\n' "$output"; return 1; }
+	rm "$TEST_TMP/bin/busctl"
+	PATH="$TEST_TMP/bin" XDG_CURRENT_DESKTOP=KDE WAYLAND_DISPLAY=wayland-1 \
+		"$node" "$TEST_TMP/probe.js" no-busctl
+	PATH="$TEST_TMP/bin" XDG_CURRENT_DESKTOP=GNOME WAYLAND_DISPLAY=wayland-1 \
+		"$node" "$TEST_TMP/probe.js" off
+	PATH="$TEST_TMP/bin" XDG_CURRENT_DESKTOP=KDE WAYLAND_DISPLAY= \
+		"$node" "$TEST_TMP/probe.js" off
 }

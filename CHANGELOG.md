@@ -8,12 +8,17 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 ## [Unreleased]
 
+### Fixed
+
+- On KDE Wayland, the status pill follows the pointer's monitor even when
+  Electron's cursor point freezes over native windows (including XWayland).
+- Meeting chips and other expanded status content keep the upstream window
+  bounds. The bottom-docked Linux status window shrinks only for the pill.
+
 ### Changed
 
-- Wispr Flow 1.6.1337. Upstream's credential store for extension
-  connections now refuses to run on Linux without a Secret Service keyring;
-  see the "Secure credential storage is unavailable" entry in
-  `docs/troubleshooting.md`.
+- Bump Wispr Flow to 1.6.1689. The status-pill Wayland patch now anchors
+  the live meeting hover panel; upstream removed the fetch-link picker.
 - The bundled helper is now v0.1.4. On GNOME 45 and later the status pill
   sits bottom-centre above the dock instead of mid-screen, and lets clicks
   through when it is over a fullscreen app. Log out and back in after

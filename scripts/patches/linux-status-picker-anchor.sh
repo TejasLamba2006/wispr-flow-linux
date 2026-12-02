@@ -6,10 +6,9 @@
 #
 # WHY THIS PATCH EXISTS
 # ----------------------
-# The status renderer anchors every popup it opens (auto-polish picker, fetch
-# link picker, extension bubble menu, shortcut-join drawer) by sending main a
-# screen point: window.screenX/Y plus the clicked button's client rect. Native
-# Wayland never tells a client where its surface is, so window.screenX/Y are
+# The status renderer anchors its pickers and hover panels by sending main a
+# screen point: window.screenX/Y plus the button's client rect. Native Wayland
+# never tells a client where its surface is, so window.screenX/Y are
 # always 0 there and every popup opens at the screen's top-left corner. When
 # the menu closes, main sends the cursor's screen point back and the renderer
 # hit-tests it against the same window.screenX/Y + rect, so the "is the
@@ -22,16 +21,18 @@
 # each forwarding handler receives, and subtracts them from the cursor point
 # main sends back, so both sides of the renderer's arithmetic agree again.
 #
-# THE RENDERER SITES AND WHERE EACH ONE LANDS (1.6.957)
-# -----------------------------------------------------
-# The status renderer reads window.screenX seven times, at six sites:
+# THE RENDERER SITES AND WHERE EACH ONE LANDS
+# ------------------------------------------
+# The status renderer sends screen points through these IPC channels:
 #   1. auto-polish button  -> ShowAutoPolishPicker     (patched, site A)
-#   2. fetch-link button   -> ShowFetchLinkPicker      (patched, site B)
+#   2. live meeting pill   -> ShowLiveMeetingHover     (patched, site B)
+#      Upstream removed ShowFetchLinkPicker in 1.6.1689. The new hover panel
+#      also sends a keep-open rect, which main uses before forwarding.
 #   3. extension bubble,   -> ShowExtensionContextMenu (patched, site C)
 #      RegisterExtensionStatusBubble "contextMenu" action
 #   4. shortcut-join       -> ShowShortcutJoinDrawer   (patched, site D)
 #      drawer (openDrawer)
-#   5. onContextMenuDidHide hover check, two reads  <- DidHide (patched, site
+#   5. onContextMenuDidHide hover check              <- DidHide (patched, site
 #      E, both senders: the context-menu hide and the drawer's error path)
 #   6. feature-tour anchor rects (ia) -> ReportAnchorRects. NOT patched: it is
 #      shared by every renderer that hosts a tour anchor (hub, context menu,
@@ -55,7 +56,9 @@
 # ("Showing auto polish picker", "Showing extension context menu", "Showing
 # shortcut join drawer"). The forwarding call is matched as a shape, with
 # the window registry (`A.RA` on 1.6.957), the callee and the payload name
-# captured as [\w$]+, never spelled. Only the payload expression is rewritten:
+# captured as [\w$]+, never spelled. For live hover, rewrite the payload at
+# handler entry so both keep-open tracking and the forwarded point get the
+# offset. Other sites rewrite only the forwarded payload, for example:
 #
 #   (0,g.Bn)(A.RA.contextMenuWindow,d.qM.ShowAutoPolishPicker,e)
 #   -> (0,g.Bn)(A.RA.contextMenuWindow,d.qM.ShowAutoPolishPicker,
@@ -75,7 +78,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
 patch_begin "WISPR_LINUX_PICKER_ANCHOR" "${1:-}"
 
-python3 - "$BUNDLE" "$MARKER" <<'PY'
+python3 -I - "$BUNDLE" "$MARKER" <<'PY'
 import io, re, sys
 
 path, marker = sys.argv[1], sys.argv[2]
@@ -99,10 +102,16 @@ sites = [
 		+ Q + r'Showing auto polish picker' + Q + r'[^{}]{0,200}?'
 		+ fwd('contextMenuWindow', 'ShowAutoPolishPicker')
 		+ r'(?P<arg>(?P=p))\)')),
-	("B fetch-link picker", 1, "in", re.compile(
-		r'\.ShowFetchLinkPicker,!1,(?P<p>' + ID + r')=>\{[^{}]{0,300}?'
-		+ fwd('contextMenuWindow', 'ShowFetchLinkPicker')
-		+ r'(?P<arg>(?P=p))\)')),
+	("B live meeting hover", 1, "live", re.compile(
+		r'(?P<p>' + ID + r')=>\{(?P<arg>)const\{phase:' + ID
+		+ r',meetingId:' + ID + r'\}=[^;]{1,160}?'
+		+ r'\.meetingRecorder\.currentMeeting,' + ID + r'=(?P<reg>'
+		+ ID + r'(?:\.' + ID + r')*)\.contextMenuWindow,'
+		+ r'[^{}]{0,300}?' + Q + r'Showing live meeting hover' + Q
+		+ r'[^;]{0,200}?;const (?P<win>' + ID
+		+ r')=(?P=reg)\.contextMenuWindow;return[^;]{0,500}?'
+		+ CALLEE + r'\((?P=win),' + ID + r'\.' + ID
+		+ r'\.ShowLiveMeetingHover,(?P=p)\)')),
 	("C extension bubble menu", 1, "in", re.compile(
 		r'\.ShowExtensionContextMenu,!1,(?P<p>' + ID + r')=>\{'
 		+ NO_ARROW + r'{0,300}?' + Q + r'Showing extension context menu' + Q
@@ -144,19 +153,25 @@ def bounds(reg):
 		+ reg + '.statusWindow?.getBounds()')
 
 def wrap(direction, reg, arg):
-	if direction == "in":
-		fn = ('(p,b)=>b&&p?{...p,screenX:(p.screenX??0)+b.x,'
-			'screenY:(p.screenY??0)+b.y}:p')
-	else:
+	if direction == "out":
 		fn = '(p,b)=>b&&p?{x:p.x-b.x,y:p.y-b.y}:p'
-	return '/*' + marker + '*/((' + fn + ')(' + arg + ',' + bounds(reg) + '))'
+	else:
+		point = '...p,screenX:(p.screenX??0)+b.x,screenY:(p.screenY??0)+b.y'
+		if direction == "live":
+			point += (',hoverKeepOpenRect:(r=>r&&Number.isFinite(r.x)'
+				'&&Number.isFinite(r.y)?{...r,x:r.x+b.x,y:r.y+b.y}:r)'
+				'(p.hoverKeepOpenRect)')
+		fn = '(p,b)=>b&&p?{' + point + '}:p'
+	wrapped = '/*' + marker + '*/((' + fn + ')(' + arg + ',' + bounds(reg) + '))'
+	return arg + '=' + wrapped + ';' if direction == "live" else wrapped
 
 # Splice right to left so earlier offsets stay valid.
 edits = []
 for (label, _, direction, _), ms in zip(sites, found):
 	for m in ms:
+		arg = m.group("p") if direction == "live" else m.group("arg")
 		edits.append((m.start("arg"), m.end("arg"),
-			wrap(direction, m.group("reg"), m.group("arg"))))
+			wrap(direction, m.group("reg"), arg)))
 edits.sort(reverse=True)
 for start, end, text in edits:
 	src = src[:start] + text + src[end:]
@@ -164,7 +179,7 @@ for start, end, text in edits:
 with io.open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
 	f.write(src)
 print(f"Patched: status-window offset applied at {len(edits)} site(s) "
-      f"(4 picker forwards, 2 DidHide cursor points).")
+      "(3 picker forwards, 1 live hover payload, 2 DidHide cursor points).")
 PY
 
 # --- Verify the result --------------------------------------------------------

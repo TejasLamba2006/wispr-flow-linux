@@ -337,11 +337,11 @@ step3_patch_bundle() {
     auto "Running linux-disable-pill-drag.sh on $target_bundle"
     bash "$SCRIPT_DIR/patches/linux-disable-pill-drag.sh" "$target_bundle" \
       || die "linux-disable-pill-drag.sh failed -- see its output above."
-    # Anchor the status pill's pickers (auto-polish, fetch link, extension
-    # menu, shortcut-join drawer) at the pill on native Wayland, where the
-    # renderer's window.screenX/Y are always 0. Main adds the status window's
-    # bounds to each forwarded point and removes them from the DidHide cursor
-    # point; X11 and XWayland are left alone. See
+    # Anchor the status pill's popups (auto-polish, live meeting hover,
+    # extension menu, shortcut-join drawer) at the pill on native Wayland,
+    # where the renderer's window.screenX/Y are always 0. Main adds the window
+    # offset to each point and subtracts it from the DidHide cursor point.
+    # X11 and XWayland are left alone. See
     # patches/linux-status-picker-anchor.sh.
     auto "Running linux-status-picker-anchor.sh on $target_bundle"
     bash "$SCRIPT_DIR/patches/linux-status-picker-anchor.sh" "$target_bundle" \
@@ -369,14 +369,23 @@ step3_patch_bundle() {
     auto "Running linux-autostart.sh on $target_bundle"
     bash "$SCRIPT_DIR/patches/linux-autostart.sh" "$target_bundle" \
       || die "Autostart patch failed -- see linux-autostart.sh output above."
-    # Shrink the status-pill window to the pill's footprint on Linux. The
-    # invisible transparent canvas swallows clicks on Wayland.
+    # Electron's cursor point can freeze over KDE Wayland windows, even with
+    # XWayland. Use KWin's pointer output as the fallback in both backends.
+    auto "Running linux-cursor-kwin.sh on $target_bundle"
+    bash "$SCRIPT_DIR/patches/linux-cursor-kwin.sh" "$target_bundle" \
+      || die "linux-cursor-kwin.sh failed -- see its output above."
+    # Keep the Linux status box compact only when the renderer reports that
+    # the pill is alone. Expanded content keeps the upstream bounds.
     auto "Running linux-status-compact.sh on $target_bundle"
     bash "$SCRIPT_DIR/patches/linux-status-compact.sh" "$target_bundle" \
       || die "linux-status-compact.sh failed -- see its output above."
 
     # Renderer + preload patches live alongside the main bundle under .webpack/.
     local webpack_root="${target_bundle%/main/index.js}"
+    local status_renderer="$webpack_root/renderer/status/index.js"
+    auto "Running linux-status-compact.sh on $status_renderer"
+    bash "$SCRIPT_DIR/patches/linux-status-compact.sh" "$status_renderer" renderer \
+      || die "linux-status-compact.sh renderer patch failed -- see output above."
     # Remap the <html> platform class linux->win32 so Linux adopts the tested
     # .win32 stylesheet (fixes the ~68px phantom window-control inset that shoved
     # the sidebar collapse toggle right and left the controls invisible).
@@ -504,6 +513,53 @@ resolve_native_modules() {
   return 1
 }
 
+# ONNX Runtime publishes Node-API binaries on npm, independent of the SQLite
+# release assets. Only stage the target arch's binding and core shared lib.
+stage_onnxruntime() (
+	local rel='node_modules/onnxruntime-node'
+	local module="$WORK_DIR/app.asar.contents/$rel"
+	local unpacked="$STAGE/app.asar.unpacked/$rel"
+	[[ -d $module || -d $unpacked ]] || return 0
+
+	local version='1.31.1' bundled sha tmp archive bin
+	sha='d7a3de2b1bba92614abc74af909cc0ba4f4dd5347735418794edeb58cfef2d22'
+	bundled=$(node -p 'require(process.argv[1]).version' \
+		"$module/package.json") || die 'Cannot read bundled ONNX pin'
+	[[ $bundled == "$version" ]] \
+		|| die "Bundled ONNX $bundled differs from npm pin $version"
+	case "$ARCH" in
+		x64|arm64) bin="bin/napi-v6/linux/$ARCH" ;;
+		*) die "Unsupported ONNX Runtime architecture: $ARCH" ;;
+	esac
+
+	auto "Fetching pinned onnxruntime-node $version for linux-$ARCH..."
+	tmp=$(mktemp -d) || die 'Cannot create ONNX Runtime scratch directory'
+	trap 'rm -rf -- "$tmp"' EXIT
+	archive="$tmp/onnxruntime-node-$version.tgz"
+	npm pack "onnxruntime-node@$version" --ignore-scripts --loglevel=error \
+		--registry=https://registry.npmjs.org \
+		--pack-destination "$tmp" >/dev/null \
+		|| die 'ONNX Runtime npm download failed'
+	printf '%s  %s\n' "$sha" "$archive" | sha256sum -c --status \
+		|| die 'ONNX Runtime npm archive SHA-256 mismatch'
+
+	mkdir "$tmp/bin" || die 'Cannot create ONNX Runtime extract dir'
+	tar -xzf "$archive" -C "$tmp/bin" --strip-components=5 \
+		"package/$bin/onnxruntime_binding.node" \
+		"package/$bin/libonnxruntime.so.1" \
+		|| die 'Cannot extract ONNX Runtime Linux binaries'
+
+	# Repack needs header entries for these files, not just physical copies.
+	local dest
+	for dest in "$module/$bin" "$unpacked/$bin"; do
+		mkdir -p "$dest" || die "Cannot create ONNX Runtime path $dest"
+		cp "$tmp/bin/"* "$dest/" \
+			|| die "Cannot stage ONNX Runtime binaries in $dest"
+	done
+	rm -rf -- "$module/bin/napi-v6/win32" "$unpacked/bin/napi-v6/win32" \
+		|| die 'Cannot remove ONNX Runtime Windows binaries'
+)
+
 #===============================================================================
 # Step 4: stage linux native node modules for the Electron 42 ABI  [AUTO]
 #===============================================================================
@@ -547,6 +603,8 @@ step4_native_modules() {
     warn "  ship WINDOWS .node and crash at startup ('invalid ELF header')."
     warn "  Rebuild them (recipe above), set NATIVE_MODULES_DIR, or drop them there."
   fi
+
+	stage_onnxruntime || die 'Failed to stage Linux ONNX Runtime'
 }
 
 #===============================================================================
@@ -694,35 +752,26 @@ step7_helper_and_repack() {
     fi
   done
 
-  # 7b. Repack the patched contents into app.asar with native modules unpacked.
-  #     Unpack glob is '*.node' (matches .node at any depth); '**/*.node' matches
-  #     NOTHING in @electron/asar and silently leaves the .node packed in-archive.
-  local contents="$WORK_DIR/app.asar.contents"
-  if [[ -d "$contents" ]] && command -v npx >/dev/null; then
-    # 7b-pre. Drop the patch scripts' in-tree backups; see drop_patch_backups.
-    drop_patch_backups "$contents"
-    auto "Repacking app.asar (with --unpack '*.node')..."
-    if npx --yes @electron/asar pack "$contents" "$STAGE/app.asar" \
-      --unpack '*.node'; then
-      auto "Wrote $STAGE/app.asar"
-    else
-      warn "asar pack failed (network for @electron/asar?). See MANUAL note."
-    fi
+	# 7b. Unpack .node files and the ONNX Runtime shared lib.
+	# ASAR matches '*.node' at any depth, but not '**/*.node'.
+	local contents="$WORK_DIR/app.asar.contents"
+	local unpack='{*.node,libonnxruntime.so.1}'
+	if [[ -d $contents ]] && command -v npx >/dev/null; then
+		drop_patch_backups "$contents"
+		auto 'Repacking app.asar with native binaries unpacked...'
+		npx --yes @electron/asar pack "$contents" "$STAGE/app.asar" \
+			--unpack "$unpack" || die 'asar pack failed'
+		auto "Wrote $STAGE/app.asar"
 
-    # 7c. Static-verify the SHIPPED asar carries the Linux patch markers, so a
-    #     half-patched or unpatched asar fails the build here instead of
-    #     shipping silently. Hard-fails (CI greps this script's exit code).
-    if [[ -f "$STAGE/app.asar" ]]; then
-      auto "Verifying Linux patch markers in repacked app.asar..."
-      if ! bash "$SCRIPT_DIR/verify-patches.sh" "$STAGE/app.asar"; then
-        warn "Repacked app.asar is missing Linux patch markers (see above) -- failing."
-        exit 1
-      fi
-    fi
-  else
-    manual "Repack app.asar (needs @electron/asar):"
-    echo "      npx @electron/asar pack '$contents' '$STAGE/app.asar' --unpack '*.node'"
-  fi
+		# 7c. Hard-fail if the repack lacks Linux patch markers.
+		auto 'Verifying Linux patch markers in repacked app.asar...'
+		bash "$SCRIPT_DIR/verify-patches.sh" "$STAGE/app.asar" \
+			|| die 'Repacked ASAR lacks Linux patch markers'
+	else
+		manual 'Repack app.asar (needs @electron/asar):'
+		printf "    npx @electron/asar pack '%s' '%s' --unpack '%s'\n" \
+			"$contents" "$STAGE/app.asar" "$unpack"
+	fi
 }
 
 #===============================================================================
