@@ -17,6 +17,7 @@
 #   * linux-autostart.sh                -> login items backed by an XDG autostart entry
 #   * linux-status-compact.sh           -> compact status bounds only for the pill
 #   * linux-cursor-kwin.sh               -> pointer output fallback on KDE Wayland
+#   * linux-dock-kwin.sh                 -> visible bottom dock on KDE Wayland
 #   * linux-status-picker-anchor.sh     -> status pill pickers anchored at the
 #                                           pill on native Wayland (main adds the
 #                                           status window's bounds)
@@ -1585,4 +1586,219 @@ JS
 		"$node" "$TEST_TMP/probe.js" off
 	PATH="$TEST_TMP/bin" XDG_CURRENT_DESKTOP=KDE WAYLAND_DISPLAY= \
 		"$node" "$TEST_TMP/probe.js" off
+}
+
+# =============================================================================
+# linux-dock-kwin.sh
+# =============================================================================
+
+kwin_dock_handler() {
+	cat <<'JS'
+["DockInfoUpdate",$event=>{const $update=$event.DockInfoUpdate;if(!$update)throw new Error("DockInfoUpdate is undefined");const $prev=$v.$RA.dockInfo;return $v.$RA.dockInfo=$update.payload,(0,$a.isEqual)($prev.autoHideDock,$update.payload.autoHideDock)||(0,$M.$wR)(),$prev.isVisible!==$update.payload.isVisible&&(0,$M.$wK)().catch(e=>{i().warn("Dock visibility relayout failed",{customAttributes:{error:String(e)}})}),$ack($event.uuid)}]
+JS
+}
+
+@test "dock-kwin: patches once at handler and preserves original entry" {
+	local handler decoy
+	handler=$(kwin_dock_handler)
+	decoy=${handler//'.uuid'/'.requestId'}
+	printf 'new Map([%s,\n%s]);\n' "$decoy" "$handler" > "$FIX"
+	bash "$PATCH_DIR/linux-dock-kwin.sh" "$FIX"
+	[[ $(grep -cF '/*WISPR_LINUX_DOCK_KWIN*/' "$FIX") -eq 1 ]]
+	grep -qF -- "$handler" "$FIX"
+	grep -qF -- "$decoy" "$FIX"
+	grep -qF '() => [$v.$RA, (0,$a.isEqual), (0,$M.$wR), (0,$M.$wK)]' "$FIX"
+	assert_idempotent "$PATCH_DIR/linux-dock-kwin.sh" "$FIX"
+}
+
+@test "dock-kwin: rejects near-miss and duplicate handlers without writing" {
+	local handler
+	handler=$(kwin_dock_handler)
+	printf 'new Map([%s]);\n' "${handler//'.uuid'/'.requestId'}" > "$FIX"
+	cp "$FIX" "$FIX.before"
+	run bash "$PATCH_DIR/linux-dock-kwin.sh" "$FIX"
+	[[ $status -ne 0 && $output == *'expected 1 DockInfoUpdate handler, found 0'* ]]
+	cmp -s "$FIX" "$FIX.before"
+	printf 'new Map([%s,%s]);\n' "$handler" "$handler" > "$FIX"
+	cp "$FIX" "$FIX.before"
+	run bash "$PATCH_DIR/linux-dock-kwin.sh" "$FIX"
+	[[ $status -ne 0 && $output == *'expected 1 DockInfoUpdate handler, found 2'* ]]
+	cmp -s "$FIX" "$FIX.before"
+}
+
+@test "dock-kwin: tracks bottom docks, gates transport and cleans up" {
+	local node mode path desktop wayland stale live
+	node=$(command -v node) || skip 'node not installed'
+	printf 'new Map([%s]);\n' "$(kwin_dock_handler)" > "$FIX"
+	bash "$PATCH_DIR/linux-dock-kwin.sh" "$FIX"
+	sed -n '/^\/\*WISPR_LINUX_DOCK_KWIN\*\//,/END_KWIN_DOCK/p' "$FIX" \
+		> "$TEST_TMP/dock.js"
+	mkdir -p "$TEST_TMP/bin" "$TEST_TMP/node_modules/electron"
+	ln -s "$(command -v rm)" "$(command -v rmdir)" "$TEST_TMP/bin/"
+	cat > "$TEST_TMP/node_modules/electron/index.js" <<'JS'
+const {EventEmitter} = require("node:events");
+exports.app = Object.assign(new EventEmitter(), {whenReady: async () => {}});
+JS
+	cat > "$TEST_TMP/bin/busctl" <<'SH'
+#!/bin/sh
+exec "$TEST_NODE" "$TEST_TMP/busctl.js" "$@"
+SH
+	chmod +x "$TEST_TMP/bin/busctl"
+	cat > "$TEST_TMP/busctl.js" <<'JS'
+const fs = require("node:fs");
+const vm = require("node:vm");
+const path = name => `${process.env.XDG_RUNTIME_DIR}/${name}`;
+const save = (name, value) => fs.writeFileSync(path(name), String(value));
+const read = name => fs.existsSync(path(name)) && fs.readFileSync(path(name), "utf8");
+const args = process.argv.slice(2);
+const at = name => args.indexOf(name) + 1;
+if (args.includes("NameHasOwner")) {
+  const name = args.at(-1);
+  if (name === "org.kde.KWin") console.log('{"type":"b","data":[true]}');
+  else save("ready", name);
+} else if (args.includes("loadScript")) {
+  save("loading", JSON.stringify(args.slice(-2)));
+  console.log("i 42");
+} else if (args.includes("unloadScript")) {
+  fs.appendFileSync(path("unloads"), args.at(-1) + "\n");
+  console.log("b true");
+} else if (args.at(-1) === "run" && args.includes("/Scripting/Script42")) {
+  save("running", "yes");
+} else if (args.at(-1) === "monitor") {
+  const assert = require("node:assert/strict");
+  save("monitorPid", process.pid);
+  const emit = value => console.log(JSON.stringify({member:"NameHasOwner",
+    payload:{type:"s",data:[value]}}));
+  const signal = () => ({connect(fn) { this.fn = fn; }, fire() { this.fn?.(); }});
+  const a = {name:"A",geometry:{x:-1920,y:0,width:1920,height:1080}};
+  const b = {name:"B",geometry:{x:0,y:0,width:1920,height:1080}};
+  const window = (output,x,y) => ({dock:true,output,hidden:false,minimized:false,
+    frameGeometry:{x,y,width:639,height:72},hiddenChanged:signal(),
+    minimizedChanged:signal(),frameGeometryChanged:signal(),outputChanged:signal()});
+  const left = window(a,-1280.5,1008), right = window(b,640.5,1008);
+  const side = window(a,-1920,0);
+  side.frameGeometry = {x:-1920,y:0,width:48,height:1080};
+  const workspace = {windowList:() => [window(a,-1280.5,0),side,left,right],activeScreen:a,
+    cursorPosChanged:signal(),windowAdded:signal(),windowRemoved:signal(),
+    screensChanged:signal(),windowActivated:signal()};
+  let ready, started, last, event;
+  setInterval(() => {
+    if (!ready && (ready = read("ready"))) {
+      assert(args.some(arg => arg.includes(`arg0='${ready}'`)));
+      emit(ready);
+    }
+    if (!started && ready && read("running")) {
+      const [file] = JSON.parse(read("loading"));
+      vm.runInNewContext(fs.readFileSync(file,"utf8"), {workspace,
+        QTimer:class { timeout = signal(); start() { this.timeout.fire(); } },
+        callDBus(service, path, iface, method, payload) {
+          assert.equal(service,"org.freedesktop.DBus");
+          assert.equal(path,"/org/freedesktop/DBus");
+          assert.equal(iface,service);
+          assert.equal(method,"NameHasOwner");
+          assert(args.some(arg => arg.includes("sender='org.kde.KWin'") &&
+            arg.includes(`arg0namespace='${ready.replace(/\.Ready$/, "")}'`)));
+          emit(last = payload);
+        }});
+      started = true;
+    }
+    const next = read("event");
+    if (!started || !next || next === event) return;
+    event = next;
+    if (event === "hide") { left.hidden = true; left.hiddenChanged.fire(); }
+    if (event === "flip") { workspace.activeScreen = b; workspace.cursorPosChanged.fire(); }
+    if (event === "repeat") { emit(last); emit(last.replace(/\d+$/, "0")); save("repeated", "yes"); }
+    if (event === "disconnect") process.exit(0);
+  }, 10);
+} else process.exit(2);
+JS
+	cat > "$TEST_TMP/probe.js" <<'JS'
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const {isDeepStrictEqual} = require("node:util");
+const {setTimeout: delay} = require("node:timers/promises");
+const {app} = require("electron");
+const path = name => `${process.env.XDG_RUNTIME_DIR}/${name}`;
+const initial = {isVisible:true,x:0,y:0};
+const state = {dockInfo:initial};
+const layouts = [];
+let received = 0, visibility = 0;
+const compare = (a,b) => { received++; return isDeepStrictEqual(a,b); };
+const rect = x => ({edge:"bottom",x,y:1008,width:639,height:72});
+async function until(check, label) {
+  for (let i=0; i<250; i++) {
+    if (check()) return;
+    await delay(20);
+  }
+  assert.fail(`Timed out: ${label}`);
+}
+function alive(pid) {
+  try { process.kill(pid,0); return true; }
+  catch (e) { if (e.code === "ESRCH") return false; throw e; }
+}
+async function check(mode) {
+  vm.runInThisContext(`(function(require,$v,$a,$M) {${fs.readFileSync(`${__dirname}/dock.js`,"utf8")}\n})`)(
+    require, {$RA:state}, {isEqual:compare},
+    {$wR:()=>layouts.push(state.dockInfo), $wK:async()=>{ visibility++; }});
+  if (!["quit", "disconnect"].includes(mode)) {
+    await delay(200);
+    assert.equal(state.dockInfo, initial);
+    assert.equal(received,0);
+    assert.deepEqual(fs.readdirSync(path(".")), []);
+    return;
+  }
+  try {
+    await until(() => layouts.length >= 1, "shown");
+    assert.deepEqual(layouts, [{...initial,autoHideDock:rect(-1280.5)}]);
+    fs.writeFileSync(path("event"), "hide");
+    await until(() => layouts.length >= 2, "hidden");
+    assert.deepEqual(layouts[1],initial);
+    fs.writeFileSync(path("event"), "flip");
+    await until(() => layouts.length >= 3, "active output changes");
+    assert.deepEqual(layouts[2],{...initial,autoHideDock:rect(640.5)});
+    fs.writeFileSync(path("event"), "repeat");
+    await until(() => received >= 4, "unchanged snapshot reaches comparison");
+    await delay(50);
+    assert.equal(received,4);
+    assert.equal(layouts.length,3);
+    assert.equal(visibility,0);
+    const [, name] = JSON.parse(fs.readFileSync(path("loading"),"utf8"));
+    const pid = Number(fs.readFileSync(path("monitorPid"),"utf8"));
+    if (mode === "quit") {
+      assert.deepEqual(fs.readdirSync(path(".")).filter(n => n.startsWith("wispr-flow-dock-")).sort(),
+        [name,process.env.KEEP_PLUGIN].sort());
+      app.emit("before-quit");
+      app.emit("will-quit");
+    } else {
+      fs.writeFileSync(path("event"), "disconnect");
+      await until(() => layouts.length === 4, "reset on monitor failure");
+      assert.deepEqual(layouts[3], initial);
+    }
+    await until(() => !alive(pid) && !fs.existsSync(path(name)), "transport teardown");
+    const unloads = fs.readFileSync(path("unloads"),"utf8").trim().split("\n");
+    assert.deepEqual(unloads, mode === "quit" ? [process.env.STALE_PLUGIN,name] : [name]);
+  } finally {
+    app.emit("will-quit");
+  }
+}
+check(process.argv[2]).catch(e => { console.error(e); process.exitCode=1; });
+JS
+	stale='wispr-flow-dock-2147483647-aabbccddeeff'
+	live="wispr-flow-dock-$$-aabbccddeeff"
+	for mode in quit disconnect no-busctl non-kde non-wayland; do
+		path="$TEST_TMP/bin" desktop=KDE:Plasma wayland=wayland-1
+		mkdir -m 700 "$TEST_TMP/$mode"
+		case "$mode" in
+			quit) mkdir "$TEST_TMP/$mode/$stale" "$TEST_TMP/$mode/$live" ;;
+			no-busctl) path="$TEST_TMP/missing" ;;
+			non-kde) desktop=GNOME ;;
+			non-wayland) wayland= ;;
+		esac
+		run env PATH="$path" TEST_NODE="$node" XDG_RUNTIME_DIR="$TEST_TMP/$mode" \
+			XDG_CURRENT_DESKTOP="$desktop" WAYLAND_DISPLAY="$wayland" \
+			STALE_PLUGIN="$stale" KEEP_PLUGIN="$live" \
+			"$node" "$TEST_TMP/probe.js" "$mode"
+		[[ $status -eq 0 ]] || { printf '%s: %s\n' "$mode" "$output"; return 1; }
+	done
 }

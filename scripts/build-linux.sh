@@ -374,6 +374,10 @@ step3_patch_bundle() {
     auto "Running linux-cursor-kwin.sh on $target_bundle"
     bash "$SCRIPT_DIR/patches/linux-cursor-kwin.sh" "$target_bundle" \
       || die "linux-cursor-kwin.sh failed -- see its output above."
+    # Feed the active output's visible bottom dock into the pill layout.
+    auto "Running linux-dock-kwin.sh on $target_bundle"
+    bash "$SCRIPT_DIR/patches/linux-dock-kwin.sh" "$target_bundle" \
+      || die "linux-dock-kwin.sh failed -- see its output above."
     # Keep the Linux status box compact only when the renderer reports that
     # the pill is alone. Expanded content keeps the upstream bounds.
     auto "Running linux-status-compact.sh on $target_bundle"

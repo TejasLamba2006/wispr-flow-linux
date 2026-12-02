@@ -45,6 +45,8 @@ linux-autostart	main	F	1	the new-user open-at-login default	setLoginItemSettings
 linux-renderer-chrome	renderer/hub	F	2	the platform class added to <html>	classList.add(window.electron.platform.os)
 linux-renderer-treat-as-windows	renderer/*	F	1+	the per-renderer isWindows bind	platform?.isWindows??!1
 linux-cursor-kwin	main	F	1	the Sentry preamble before webpack	._sentryDebugIdIdentifier=
+linux-dock-kwin	main	F	1	the dock update handler's missing-payload error	DockInfoUpdate is undefined
+linux-dock-kwin	main	F	1	the dock update handler's visibility relayout warning	Dock visibility relayout failed
 linux-status-compact	main	P	1	the regular status bounds caller's meeting guard	meetingHoldsBar:[\w$]+(?:\.[\w$]+)*\.getState\(\)\.meetingRecorder\.currentMeeting\.phase!==[\w$]+(?:\.[\w$]+)*\.Idle\}\),[\w$]+=
 linux-status-compact	main	F	1	the status visibility IPC handler	.ContentVisibilityChanged,!1,
 linux-status-compact	renderer/status	F	1	the status visibility IPC error	Failed to report status window content visibility

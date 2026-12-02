@@ -22,6 +22,7 @@
 #       with --hidden, so "Open at login" works and starts hidden
 #     * linux-status-compact.sh -> shrink the status window only for the pill
 #     * linux-cursor-kwin.sh -> fall back to KWin's active output on KDE Wayland
+#     * linux-dock-kwin.sh -> lift the status pill above visible KDE bottom docks
 #     * linux-status-picker-anchor.sh -> status pill pickers anchored at
 #       the pill on native Wayland (status window bounds added in main)
 #   renderer bundles:
@@ -70,6 +71,7 @@ MARKERS=(
   "status-compact: linux status window shrinks only for the pill|F|WISPR_LINUX_STATUS_COMPACT_V2"
   "status-visibility: status renderer reports content visibility on Linux|F|WISPR_LINUX_STATUS_VISIBILITY"
   "cursor-kwin: cursor point fallback on KDE Wayland|F|WISPR_LINUX_CURSOR_KWIN"
+  "dock-kwin: status pill lifts above visible KDE bottom docks|F|WISPR_LINUX_DOCK_KWIN"
   "status-picker-anchor: pickers offset by the status window on Wayland|F|WISPR_LINUX_PICKER_ANCHOR"
 )
 

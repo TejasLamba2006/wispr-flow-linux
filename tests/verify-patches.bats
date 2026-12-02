@@ -6,7 +6,7 @@
 # (the .asar stores the JS bundle as concatenated plaintext, so a byte-grep
 # finds the markers without unpacking).
 #
-# verify-patches.sh greps a fixed set of markers (18 fixed strings + 1 Perl
+# verify-patches.sh greps a fixed set of markers (19 fixed strings + 1 Perl
 # regex). We build a tiny fixture carrying those exact marker strings (PASS)
 # and per-marker fixtures that omit one (FAIL).
 #
@@ -46,6 +46,7 @@ declare -gA MARKER_SAMPLES=(
 	[statuscompact]='const compact=/*WISPR_LINUX_STATUS_COMPACT_V2*/"linux"===process.platform&&idle;'
 	[statusvisibility]='(/*WISPR_LINUX_STATUS_VISIBILITY*/"linux"===window.electron.platform.os||enabled)'
 	[cursorkwin]='/*WISPR_LINUX_CURSOR_KWIN*/(() => {})();'
+	[dockkwin]='/*WISPR_LINUX_DOCK_KWIN*/(async () => {})();'
 	[pickeranchor]='(0,g.Bn)(A.RA.contextMenuWindow,d.qM.ShowAutoPolishPicker,/*WISPR_LINUX_PICKER_ANCHOR*/((p,b)=>b&&p?{...p}:p)(e,b))'
 )
 

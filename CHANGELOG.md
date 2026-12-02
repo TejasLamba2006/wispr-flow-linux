@@ -12,6 +12,8 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 - On KDE Wayland, the status pill follows the pointer's monitor even when
   Electron's cursor point freezes over native windows (including XWayland).
+- On KDE Wayland, the bottom-docked status pill lifts above a visible bottom
+  dock on the pointer's monitor and drops back when the dock hides.
 - Meeting chips and other expanded status content keep the upstream window
   bounds. The bottom-docked Linux status window shrinks only for the pill.
 

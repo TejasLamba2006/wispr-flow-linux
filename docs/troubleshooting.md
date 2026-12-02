@@ -415,6 +415,9 @@ The first command should return a connector name such as `s "HDMI-A-5"`.
 bounds. If `busctl` or the KWin method is unavailable, the app keeps Electron's
 cursor point. The fallback tracks the monitor, not the exact pointer position.
 
+Bottom-dock avoidance needs KDE Wayland, `busctl`, and KWin scripting access;
+if unavailable, the pill keeps its normal placement.
+
 ## The meeting chip is clipped on the left
 
 Upgrade to a build with the conditional status-window size fix. The older

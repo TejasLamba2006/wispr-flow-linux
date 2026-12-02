@@ -244,6 +244,22 @@ processes, set from `app.getPath()` after startup. They override nothing, and
 every database path went through the `~/Library` constant until
 `linux-xdg-data-dir.sh` (#100).
 
+## KDE Wayland bottom docks
+
+[`linux-dock-kwin.sh`](../../scripts/patches/linux-dock-kwin.sh) feeds
+KWin's active output and visible bottom-dock geometry into the existing
+`DockInfoUpdate` layout state, without a helper message or ACK. A hidden dock
+clears `autoHideDock`; `isVisible` stays true because the macOS work-area logic
+uses it for a different purpose. KWin's `hiddenChanged` and geometry signals
+drive updates. Plasma's scripting API exposes `hiding` policy, not live state.
+
+KWin calls the session bus's read-only `NameHasOwner` method with a scoped
+payload; `busctl monitor` sees those calls without a D-Bus library or service
+registration. No Plasma settings change. KDE Wayland only: the lift follows
+KWin visibility, not each frame of the `dodgewindows` animation, and uses the
+whole frame rectangle, including the floating-dock margin. This changes the
+app's requested bounds; it does not add window positioning to native Wayland.
+
 ## Upstream's own Linux reads
 
 Upstream reads `"linux"===process.platform` itself in a handful of places,
